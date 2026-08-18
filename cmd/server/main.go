@@ -11,15 +11,20 @@ import (
 	"github.com/aayush-23/job-queue/internal/api"
 	"github.com/aayush-23/job-queue/internal/config"
 	db "github.com/aayush-23/job-queue/internal/db/generated"
+	"github.com/aayush-23/job-queue/internal/queue"
 	"github.com/aayush-23/job-queue/internal/scheduler"
 	"github.com/aayush-23/job-queue/internal/worker"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lmittmann/tint"
 )
 
 func main() {
 	config, err := config.Load()
 	ctx := context.Background()
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	logger := slog.New(tint.NewHandler(os.Stdout, &tint.Options{
+		AddSource:  true,
+		TimeFormat: time.TimeOnly,
+	}))
 
 	if err != nil {
 		logger.Error("Failed to load config", "error", err)
@@ -57,15 +62,20 @@ func main() {
 	logger.Info("Starting server", "address", server.Addr)
 
 	printHandler := worker.NewPrintHandler(logger)
+	emailHandler := worker.NewEmailHandler(logger)
+
 	handlers := map[string]worker.JobHandler{
-		"print": printHandler,
+		"print":      printHandler,
+		"send_email": emailHandler,
 	}
+	queue := queue.NewQueue(100)
 
-	worker := worker.NewWorker(logger, queries, handlers)
+	worker := worker.NewWorker(logger, queries, handlers, queue)
 
-	scheduler := scheduler.NewScheduler(queries, logger, 1*time.Second, 10, worker)
+	scheduler := scheduler.NewScheduler(queries, logger, 1*time.Second, 10, queue)
 
 	go scheduler.Run(ctx)
+	go worker.Start(ctx)
 
 	if err := server.ListenAndServe(); err != nil {
 		logger.Error("Failed to start server", "error", err)

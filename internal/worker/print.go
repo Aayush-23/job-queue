@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"time"
 
 	db "github.com/aayush-23/job-queue/internal/db/generated"
 )
@@ -30,5 +31,5 @@ func (handler *PrintHandler) HandleJob(ctx context.Context, job db.Job) error {
 
 	handler.logger.Info("Printing message", "message", payload.Message)
 
-	return nil
+	return simulateWork(ctx, 5*time.Second)
 }

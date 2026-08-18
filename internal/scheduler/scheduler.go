@@ -6,7 +6,7 @@ import (
 	"time"
 
 	db "github.com/aayush-23/job-queue/internal/db/generated"
-	"github.com/aayush-23/job-queue/internal/worker"
+	"github.com/aayush-23/job-queue/internal/queue"
 )
 
 type Scheduler struct {
@@ -14,16 +14,16 @@ type Scheduler struct {
 	logger    *slog.Logger
 	interval  time.Duration
 	batchSize int
-	worker    *worker.Worker
+	queue     *queue.Queue
 }
 
-func NewScheduler(queries *db.Queries, logger *slog.Logger, interval time.Duration, batchSize int, worker *worker.Worker) *Scheduler {
+func NewScheduler(queries *db.Queries, logger *slog.Logger, interval time.Duration, batchSize int, queue *queue.Queue) *Scheduler {
 	return &Scheduler{
 		queries:   queries,
 		logger:    logger,
 		interval:  interval,
 		batchSize: batchSize,
-		worker:    worker,
+		queue:     queue,
 	}
 }
 
@@ -53,12 +53,11 @@ func (s *Scheduler) poll(ctx context.Context) {
 		return
 	}
 
-	if len(jobs) == 0 {
-		s.logger.Info("no pending jobs found")
-		return
-	}
-
 	for _, job := range jobs {
-		s.worker.Execute(ctx, &job)
+		err = s.queue.Enqueue(ctx, job)
+
+		if err != nil {
+			s.logger.Error("failed to enqueue job", "error", err)
+		}
 	}
 }

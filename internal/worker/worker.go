@@ -5,19 +5,35 @@ import (
 	"log/slog"
 
 	db "github.com/aayush-23/job-queue/internal/db/generated"
+	"github.com/aayush-23/job-queue/internal/queue"
 )
 
 type Worker struct {
 	logger   *slog.Logger
 	queries  *db.Queries
 	handlers map[string]JobHandler
+	queue    *queue.Queue
 }
 
-func NewWorker(logger *slog.Logger, queries *db.Queries, handlers map[string]JobHandler) *Worker {
+func NewWorker(logger *slog.Logger, queries *db.Queries, handlers map[string]JobHandler, queue *queue.Queue) *Worker {
 	return &Worker{
 		logger:   logger,
 		queries:  queries,
 		handlers: handlers,
+		queue:    queue,
+	}
+}
+
+func (w *Worker) Start(ctx context.Context) {
+	for {
+		job, err := w.queue.Dequeue(ctx)
+
+		if err != nil {
+			w.logger.Error("failed to dequeue job", "error", err)
+			return
+		}
+
+		w.Execute(ctx, &job)
 	}
 }
 
